@@ -420,9 +420,8 @@ function lab_notes_render_post_row() {
 		<div class="post-row__thumb" aria-hidden="true"><?php echo lab_notes_render_post_thumb( $post_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></div>
 		<div class="post-row__heading">
 			<h3 class="post-row__title"><a href="<?php the_permalink(); ?>" data-reader-link><?php the_title(); ?></a></h3>
-			<span class="post-row__date"><?php echo esc_html( get_the_date( 'M j, Y' ) ); ?></span>
+			<span class="post-row__meta"><?php echo esc_html( lab_notes_get_category_names( $post_id ) ); ?> · <?php echo esc_html( get_the_date( 'M j, Y' ) ); ?></span>
 		</div>
-		<span class="post-row__terms"><?php echo esc_html( lab_notes_get_category_names( $post_id ) ); ?></span>
 		<span class="post-row__time">
 			<?php
 			/* translators: %d: estimated reading time in minutes. */
