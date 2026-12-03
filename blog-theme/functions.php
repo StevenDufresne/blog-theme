@@ -257,6 +257,16 @@ function lab_notes_get_selected_style_css() {
 	);
 }
 
+/**
+ * Adds the selected style variation as a body class so styles can carry their own background texture.
+ */
+function lab_notes_style_body_class( $classes ) {
+	$classes[] = 'style-' . lab_notes_get_selected_style_slug();
+
+	return $classes;
+}
+add_filter( 'body_class', 'lab_notes_style_body_class' );
+
 function lab_notes_get_style_switch_url( $style_slug ) {
 	$request_uri = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '/';
 	$current_url = home_url( $request_uri );
@@ -641,7 +651,7 @@ function lab_notes_render_index_content_block() {
 	<?php if ( $show_hero ) : ?>
 		<section class="hero">
 			<div class="hero__copy">
-				<h1 class="hero__title"><?php echo esc_html( get_theme_mod( 'lab_notes_profile_bio', __( 'Notes from building, breaking, testing, and refining tools for the web.', 'lab-notes' ) ) ); ?></h1>
+				<h1 class="hero__title"><?php esc_html_e( 'Notes on making the web better.', 'lab-notes' ); ?></h1>
 				<form role="search" method="get" class="search-field" action="<?php echo esc_url( home_url( '/' ) ); ?>">
 					<label class="screen-reader-text" for="hero-search"><?php esc_html_e( 'Search posts', 'lab-notes' ); ?></label>
 					<?php echo lab_notes_icon( 'search' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
