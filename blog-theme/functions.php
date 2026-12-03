@@ -688,7 +688,7 @@ function lab_notes_render_archive_content_block() {
 }
 
 /**
- * Renders a single post or page; the reader panel loads this same markup.
+ * Renders a single post or page; the reader window loads this same markup.
  */
 function lab_notes_render_single_content_block() {
 	$post_id      = get_queried_object_id();
@@ -714,7 +714,7 @@ function lab_notes_render_single_content_block() {
 		lab_notes_reading_minutes( $current_post->ID )
 	);
 	?>
-	<article class="post-shell" data-reader-article data-reading-time="<?php echo esc_attr( $reading_time ); ?>">
+	<article class="post-shell" data-reader-article>
 		<a class="back-link" href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php esc_html_e( '← All posts', 'lab-notes' ); ?></a>
 		<header class="post-header">
 			<div class="post-meta">
