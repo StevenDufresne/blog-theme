@@ -7,39 +7,39 @@
       "palette": [
         {
           "slug": "background",
-          "color": "#090909",
+          "color": "#131217",
           "name": "Background"
         },
         {
           "slug": "text",
-          "color": "#eeeeea",
+          "color": "#f3f2f7",
           "name": "Text"
         },
         {
           "slug": "muted",
-          "color": "#9aa3a3",
+          "color": "#8e8b9b",
           "name": "Muted"
         },
         {
           "slug": "body",
-          "color": "#b9beb9",
+          "color": "#c4c1cd",
           "name": "Body"
         },
         {
           "slug": "panel",
-          "color": "#090909",
+          "color": "#1f1d25",
           "name": "Panel"
         },
         {
           "slug": "accent",
-          "color": "#d7e82a",
+          "color": "#c25cf5",
           "name": "Accent"
         }
       ]
     },
     "layout": {
-      "contentSize": "920px",
-      "wideSize": "1540px"
+      "contentSize": "760px",
+      "wideSize": "1320px"
     },
     "spacing": {
       "units": [
@@ -52,9 +52,9 @@
     "typography": {
       "fontFamilies": [
         {
-          "fontFamily": "\"Noto Sans\", \"Inter\", \"Helvetica Neue\", Arial, sans-serif",
-          "slug": "noto-sans",
-          "name": "Noto Sans"
+          "fontFamily": "\"Poppins\", \"Helvetica Neue\", Arial, sans-serif",
+          "slug": "poppins",
+          "name": "Poppins"
         },
         {
           "fontFamily": "\"Noto Sans Mono\", \"Roboto Mono\", Consolas, monospace",
@@ -66,18 +66,18 @@
   },
   "styles": {
     "color": {
-      "background": "#090909",
-      "text": "#eeeeea"
+      "background": "#131217",
+      "text": "#f3f2f7"
     },
     "typography": {
-      "fontFamily": "var(--wp--preset--font-family--noto-sans)"
+      "fontFamily": "var(--wp--preset--font-family--poppins)"
     }
   },
   "templateParts": [
     {
-      "name": "sidebar",
-      "title": "Sidebar",
-      "area": "uncategorized"
+      "name": "header",
+      "title": "Header",
+      "area": "header"
     }
   ]
 }
