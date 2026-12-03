@@ -435,7 +435,7 @@ function lab_notes_render_post_row() {
 /**
  * Renders the main query as a post list with pagination.
  */
-function lab_notes_render_post_list() {
+function lab_notes_render_post_list( $paginate = true ) {
 	if ( ! have_posts() ) {
 		return '<p class="post-list__empty">' . esc_html__( 'Nothing here yet. Publish a post and it will show up in this list.', 'lab-notes' ) . '</p>';
 	}
@@ -448,6 +448,10 @@ function lab_notes_render_post_list() {
 	}
 
 	rewind_posts();
+
+	if ( ! $paginate ) {
+		return '<ol class="post-list">' . $rows . '</ol>';
+	}
 
 	$pagination = get_the_posts_pagination(
 		array(
@@ -621,6 +625,62 @@ function lab_notes_render_header_block() {
 }
 
 /**
+ * Registers the /archive/ route that lists every post.
+ */
+function lab_notes_register_archive_route() {
+	add_rewrite_tag( '%lab_notes_archive%', '1' );
+	add_rewrite_rule( '^archive/?$', 'index.php?lab_notes_archive=1', 'top' );
+	add_rewrite_rule( '^archive/page/([0-9]+)/?$', 'index.php?lab_notes_archive=1&paged=$matches[1]', 'top' );
+
+	if ( get_option( 'lab_notes_archive_route' ) !== '1' ) {
+		flush_rewrite_rules( false );
+		update_option( 'lab_notes_archive_route', '1' );
+	}
+}
+add_action( 'init', 'lab_notes_register_archive_route' );
+
+/**
+ * Returns whether the current request is the all-posts archive.
+ */
+function lab_notes_is_all_posts_archive() {
+	return (bool) get_query_var( 'lab_notes_archive' );
+}
+
+/**
+ * Returns the URL of the all-posts archive.
+ */
+function lab_notes_archive_url() {
+	return get_option( 'permalink_structure' ) ? home_url( '/archive/' ) : add_query_arg( 'lab_notes_archive', '1', home_url( '/' ) );
+}
+
+/**
+ * Treats the all-posts archive as an archive of posts, 30 to a page.
+ */
+function lab_notes_prepare_archive_query( $query ) {
+	if ( is_admin() || ! $query->is_main_query() || ! $query->get( 'lab_notes_archive' ) ) {
+		return;
+	}
+
+	$query->is_home    = false;
+	$query->is_archive = true;
+	$query->set( 'post_type', 'post' );
+	$query->set( 'posts_per_page', 30 );
+}
+add_action( 'pre_get_posts', 'lab_notes_prepare_archive_query' );
+
+/**
+ * Titles the all-posts archive in the browser tab.
+ */
+function lab_notes_archive_document_title( $parts ) {
+	if ( lab_notes_is_all_posts_archive() ) {
+		$parts['title'] = __( 'All posts', 'lab-notes' );
+	}
+
+	return $parts;
+}
+add_filter( 'document_title_parts', 'lab_notes_archive_document_title' );
+
+/**
  * Renders the home and search view: the hero on the first page, then the post list.
  */
 function lab_notes_render_index_content_block() {
@@ -651,7 +711,10 @@ function lab_notes_render_index_content_block() {
 
 	<section class="post-section" aria-labelledby="post-section-title">
 		<h2 class="section-heading" id="post-section-title"><?php echo esc_html( $heading ); ?></h2>
-		<?php echo lab_notes_render_post_list(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+		<?php echo lab_notes_render_post_list( ! $show_hero ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+		<?php if ( $show_hero ) : ?>
+			<a class="see-all" href="<?php echo esc_url( lab_notes_archive_url() ); ?>"><?php esc_html_e( 'See all posts', 'lab-notes' ); ?> <?php echo lab_notes_icon( 'arrow' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></a>
+		<?php endif; ?>
 	</section>
 	<?php
 
@@ -663,7 +726,14 @@ function lab_notes_render_index_content_block() {
  */
 function lab_notes_render_archive_content_block() {
 	$is_category = is_category();
-	$title       = $is_category ? single_cat_title( '', false ) : get_the_archive_title();
+
+	if ( $is_category ) {
+		$title = single_cat_title( '', false );
+	} elseif ( lab_notes_is_all_posts_archive() ) {
+		$title = __( 'All posts', 'lab-notes' );
+	} else {
+		$title = get_the_archive_title();
+	}
 
 	ob_start();
 	?>
