@@ -64,19 +64,6 @@ function lab_notes_scripts() {
 			'strategy'  => 'defer',
 		)
 	);
-
-	if ( ! is_singular() ) {
-		wp_enqueue_script(
-			'lab-notes-post-reader',
-			get_theme_file_uri( 'assets/js/post-reader.js' ),
-			array(),
-			wp_get_theme()->get( 'Version' ),
-			array(
-				'in_footer' => true,
-				'strategy'  => 'defer',
-			)
-		);
-	}
 }
 add_action( 'wp_enqueue_scripts', 'lab_notes_scripts' );
 
@@ -429,7 +416,7 @@ function lab_notes_render_post_row() {
 	<li class="post-row">
 		<div class="post-row__thumb" aria-hidden="true"><?php echo lab_notes_render_post_thumb( $post_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></div>
 		<div class="post-row__heading">
-			<h3 class="post-row__title"><a href="<?php the_permalink(); ?>" data-reader-link><?php the_title(); ?></a></h3>
+			<h3 class="post-row__title"><a href="<?php the_permalink(); ?>"><?php the_title(); ?></a></h3>
 			<span class="post-row__meta"><?php echo esc_html( lab_notes_get_category_names( $post_id ) ); ?> · <?php echo esc_html( get_the_date( 'M j, Y' ) ); ?></span>
 		</div>
 		<span class="post-row__time">
@@ -478,7 +465,7 @@ function lab_notes_render_post_list() {
  */
 function lab_notes_render_hero_art_item( $item, $is_duplicate ) {
 	return sprintf(
-		'<a class="hero-art__item" href="%1$s" %2$s data-reader-link>%3$s</a>',
+		'<a class="hero-art__item" href="%1$s" %2$s>%3$s</a>',
 		esc_url( $item['url'] ),
 		$is_duplicate ? 'aria-hidden="true" tabindex="-1"' : 'aria-label="' . esc_attr( $item['title'] ) . '"',
 		$item['image']
@@ -697,7 +684,7 @@ function lab_notes_render_archive_content_block() {
 }
 
 /**
- * Renders a single post or page; the reader window loads this same markup.
+ * Renders a single post or page.
  */
 function lab_notes_render_single_content_block() {
 	$post_id      = get_queried_object_id();
@@ -723,7 +710,7 @@ function lab_notes_render_single_content_block() {
 		lab_notes_reading_minutes( $current_post->ID )
 	);
 	?>
-	<article class="post-shell" data-reader-article>
+	<article class="post-shell">
 		<a class="back-link" href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php esc_html_e( '← All posts', 'lab-notes' ); ?></a>
 		<header class="post-header">
 			<div class="post-meta">
