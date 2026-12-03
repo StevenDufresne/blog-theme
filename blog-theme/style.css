@@ -2,7 +2,7 @@
 Theme Name: Lab Notes
 Theme URI: https://example.com/lab-notes
 Author: Steve D
-Description: A dark modular lab-notes theme with a docked post reader.
+Description: A dark modular lab-notes theme with a pop-up post reader.
 Version: 0.2.0
 Requires at least: 6.4
 Tested up to: 6.6
@@ -754,38 +754,30 @@ img {
 .reader {
   position: fixed;
   z-index: 100;
-  bottom: 16px;
+  top: 24px;
+  bottom: 24px;
   left: 50%;
-  display: grid;
-  grid-template-rows: 0fr auto;
-  width: min(1260px, calc(100% - 32px));
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface-strong);
-  box-shadow: var(--shadow);
+  width: min(880px, calc(100% - 32px));
   transform: translateX(-50%);
-  transition: grid-template-rows 0.35s ease;
 }
 
 .reader[hidden] {
   display: none;
 }
 
-.reader[data-expanded="true"] {
-  grid-template-rows: 1fr auto;
-}
-
-.reader__sheet {
+body:has(.reader:not([hidden])) {
   overflow: hidden;
-  min-height: 0;
 }
 
 .reader__scroll {
-  max-height: calc(100dvh - 150px);
+  height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: clamp(24px, 4vw, 48px) clamp(20px, 5vw, 64px) 32px;
-  border-bottom: 1px solid var(--line);
+  padding: clamp(28px, 5vw, 56px) clamp(20px, 5vw, 64px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-strong);
+  box-shadow: var(--shadow);
 }
 
 .reader__scroll:focus {
@@ -801,152 +793,75 @@ img {
   color: var(--muted);
 }
 
-.reader__bar {
-  display: grid;
-  grid-template-columns: minmax(0, 340px) minmax(0, 1fr) auto;
-  gap: clamp(14px, 3vw, 32px);
-  align-items: center;
-  padding: 12px 12px 12px 14px;
-}
-
-.reader__summary {
+.reader__controls {
+  position: absolute;
+  top: 0;
+  left: calc(100% + 12px);
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 14px;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.reader__thumb {
-  flex: 0 0 auto;
-  overflow: hidden;
-  width: 56px;
-  height: 56px;
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.reader__thumb img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: 0;
-  object-fit: cover;
-}
-
-.reader__text {
-  display: grid;
-  min-width: 0;
-}
-
-.reader__title,
-.reader__sub {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.reader__title {
-  font-weight: 500;
-}
-
-.reader__sub {
-  color: var(--muted);
-  font-size: 0.85rem;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  backdrop-filter: blur(12px);
 }
 
 .reader__progress {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  color: var(--body);
-  font-size: 0.85rem;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+  box-sizing: content-box;
 }
 
-.reader__track {
-  flex: 1;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 2px;
-  background: var(--line);
+.reader__progress svg {
+  transform: rotate(-90deg);
 }
 
-.reader__fill {
-  display: block;
-  width: 0;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--text);
+.reader__progress circle {
+  fill: none;
+  stroke-width: 2.5;
 }
 
-.reader__percent {
-  min-width: 3ch;
-  text-align: right;
+.reader__progress-track {
+  stroke: var(--line);
 }
 
-.reader__actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.reader__progress-fill {
+  stroke: var(--muted);
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.15s linear;
 }
 
-.reader__icon-button,
-.reader__toggle {
+.reader__control {
   display: inline-grid;
   place-items: center;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border: 0;
   border-radius: 50%;
-  color: inherit;
-  cursor: pointer;
-}
-
-.reader__icon-button {
-  width: 44px;
-  height: 44px;
   background: none;
-  color: var(--body);
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-.reader__icon-button:hover {
+.reader__control:hover {
   background: var(--surface);
   color: var(--text);
 }
 
-.reader__toggle {
-  width: 60px;
-  height: 60px;
-  margin-left: 6px;
-  background: var(--accent);
-  color: #fff;
-  transition: transform 0.2s ease;
-}
-
-.reader__toggle:hover {
-  transform: scale(1.05);
-}
-
-.reader__toggle .icon {
-  width: 26px;
-  height: 26px;
-  transition: transform 0.3s ease;
-}
-
-.reader[data-expanded="true"] .reader__toggle .icon {
-  transform: rotate(180deg);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .reader,
-  .reader__toggle .icon,
+  .reader__control,
+  .reader__progress-fill,
   .style-menu__toggle .icon,
   .hero-art__item,
   .hero-art__item img {
@@ -961,6 +876,16 @@ img {
 @media (max-width: 1100px) {
   .post-list {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .reader__controls {
+    top: 12px;
+    right: 12px;
+    left: auto;
+  }
+
+  .reader__scroll {
+    padding-right: 72px;
   }
 }
 
@@ -985,27 +910,6 @@ img {
     right: auto;
     left: 0;
   }
-
-  .reader__bar {
-    position: relative;
-    grid-template-columns: minmax(0, 1fr) auto;
-    padding-top: 16px;
-  }
-
-  .reader__progress {
-    position: absolute;
-    top: 6px;
-    right: 24px;
-    left: 24px;
-  }
-
-  .reader__progress > :not(.reader__track) {
-    display: none;
-  }
-
-  .reader__permalink {
-    display: none;
-  }
 }
 
 @media (max-width: 640px) {
@@ -1026,37 +930,19 @@ img {
   }
 
   .reader {
-    bottom: 8px;
-    width: calc(100% - 16px);
-    border-radius: var(--radius-lg);
-  }
-
-  .reader__toggle {
-    width: 52px;
-    height: 52px;
-  }
-
-  .reader[data-expanded="true"] {
     inset: 0;
     width: 100%;
-    height: 100dvh;
-    grid-template-rows: minmax(0, 1fr) auto;
-    border: 0;
-    border-radius: 0;
     transform: none;
   }
 
-  .reader[data-expanded="true"] .reader__scroll {
-    height: 100%;
-    max-height: none;
+  .reader__scroll {
     padding-top: max(24px, env(safe-area-inset-top));
+    padding-right: 64px;
+    border: 0;
+    border-radius: 0;
   }
 
-  .reader[data-expanded="true"] .reader__bar {
-    padding-bottom: max(12px, env(safe-area-inset-bottom));
-  }
-
-  body:has(.reader[data-expanded="true"]:not([hidden])) {
-    overflow: hidden;
+  .reader__controls {
+    top: max(12px, env(safe-area-inset-top));
   }
 }
