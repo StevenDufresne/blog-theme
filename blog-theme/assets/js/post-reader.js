@@ -1,106 +1,61 @@
 (function () {
   const ICONS = {
-    chevron: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 15 6-6 6 6"/></svg>',
-    close: '<svg class="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>',
-    external: '<svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>'
+    close: '<svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+    external: '<svg class="icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>'
   };
 
   const listTitle = document.title;
   let reader = null;
   let parts = {};
   let activeUrl = null;
+  let returnFocus = null;
   let request = null;
 
   /**
-   * Builds the reader panel and adds it to the page.
+   * Builds the reader window and adds it to the page.
    */
   function createReader() {
     reader = document.createElement("section");
     reader.className = "reader";
     reader.hidden = true;
-    reader.dataset.expanded = "false";
     reader.setAttribute("aria-label", "Post reader");
     reader.innerHTML = `
-      <div class="reader__sheet" id="reader-sheet">
-        <div class="reader__scroll" tabindex="-1"></div>
-      </div>
-      <div class="reader__bar">
-        <button type="button" class="reader__summary" aria-controls="reader-sheet" aria-expanded="false">
-          <span class="reader__thumb" aria-hidden="true"></span>
-          <span class="reader__text">
-            <span class="reader__title"></span>
-            <span class="reader__sub"></span>
-          </span>
-        </button>
-        <div class="reader__progress" aria-hidden="true">
-          <span class="reader__time"></span>
-          <span class="reader__track"><span class="reader__fill"></span></span>
-          <span class="reader__percent">0%</span>
-        </div>
-        <div class="reader__actions">
-          <a class="reader__icon-button reader__permalink" aria-label="Open full page">${ICONS.external}</a>
-          <button type="button" class="reader__icon-button reader__close" aria-label="Close reader">${ICONS.close}</button>
-          <button type="button" class="reader__toggle" aria-controls="reader-sheet" aria-expanded="false" aria-label="Expand post">${ICONS.chevron}</button>
+      <div class="reader__scroll" tabindex="-1"></div>
+      <div class="reader__controls">
+        <button type="button" class="reader__control reader__close" aria-label="Close reader">${ICONS.close}</button>
+        <a class="reader__control reader__permalink" aria-label="Open full page">${ICONS.external}</a>
+        <div class="reader__progress" role="progressbar" aria-label="Reading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true" focusable="false">
+            <circle class="reader__progress-track" cx="18" cy="18" r="11"/>
+            <circle class="reader__progress-fill" cx="18" cy="18" r="11" pathLength="100"/>
+          </svg>
         </div>
       </div>`;
 
     document.body.append(reader);
 
     parts = {
-      sheet: reader.querySelector(".reader__sheet"),
       scroll: reader.querySelector(".reader__scroll"),
-      summary: reader.querySelector(".reader__summary"),
-      thumb: reader.querySelector(".reader__thumb"),
-      title: reader.querySelector(".reader__title"),
-      sub: reader.querySelector(".reader__sub"),
-      time: reader.querySelector(".reader__time"),
-      fill: reader.querySelector(".reader__fill"),
-      percent: reader.querySelector(".reader__percent"),
       permalink: reader.querySelector(".reader__permalink"),
       close: reader.querySelector(".reader__close"),
-      toggle: reader.querySelector(".reader__toggle")
+      progress: reader.querySelector(".reader__progress"),
+      progressFill: reader.querySelector(".reader__progress-fill")
     };
 
-    parts.summary.addEventListener("click", () => setExpanded(reader.dataset.expanded !== "true"));
-    parts.toggle.addEventListener("click", () => setExpanded(reader.dataset.expanded !== "true"));
     parts.close.addEventListener("click", requestClose);
     parts.scroll.addEventListener("scroll", updateProgress, { passive: true });
   }
 
   /**
-   * Expands or collapses the reader sheet.
-   */
-  function setExpanded(expanded) {
-    reader.dataset.expanded = String(expanded);
-    parts.sheet.inert = !expanded;
-    parts.summary.setAttribute("aria-expanded", String(expanded));
-    parts.toggle.setAttribute("aria-expanded", String(expanded));
-    parts.toggle.setAttribute("aria-label", expanded ? "Collapse post" : "Expand post");
-
-    if (expanded) {
-      parts.scroll.focus({ preventScroll: true });
-    }
-  }
-
-  /**
-   * Fills the bar's thumbnail, title and subtitle.
-   */
-  function setSummary(title, sub, thumb) {
-    parts.title.textContent = title || "";
-    parts.sub.textContent = sub || "";
-    parts.thumb.replaceChildren(...(thumb ? [thumb.cloneNode(true)] : []));
-  }
-
-  /**
-   * Updates the reading progress bar from the sheet's scroll position.
+   * Updates the progress ring from how far the post has been scrolled.
    */
   function updateProgress() {
     const scroll = parts.scroll;
     const max = scroll.scrollHeight - scroll.clientHeight;
-    const percent = max > 0 ? Math.round((scroll.scrollTop / max) * 100) : 100;
+    const percent = max > 0 ? Math.round((scroll.scrollTop / max) * 100) : 0;
 
-    parts.fill.style.width = `${percent}%`;
-    parts.percent.textContent = `${percent}%`;
+    parts.progressFill.style.strokeDashoffset = String(100 - percent);
+    parts.progress.setAttribute("aria-valuenow", String(percent));
   }
 
   /**
@@ -167,15 +122,6 @@
 
       adoptStyles(doc);
       article.querySelector(".back-link")?.remove();
-
-      const meta = [...article.querySelectorAll(".post-meta span")].slice(0, 2).map((span) => span.textContent.trim());
-
-      setSummary(
-        article.querySelector(".post-title")?.textContent.trim(),
-        meta.join(" · "),
-        article.querySelector(".post-feature-image img") || parts.thumb.firstElementChild
-      );
-      parts.time.textContent = article.dataset.readingTime || "";
       parts.scroll.replaceChildren(document.importNode(article, true));
       parts.scroll.scrollTop = 0;
       document.title = doc.title;
@@ -196,28 +142,25 @@
     }
 
     if (url === activeUrl && !reader.hidden) {
-      setExpanded(true);
       return;
     }
 
+    if (reader.hidden) {
+      returnFocus = link || document.activeElement;
+    }
+
     activeUrl = url;
-    link = link || document.querySelector(`a[data-reader-link][href="${CSS.escape(url)}"]`);
 
-    const thumb = link?.closest(".post-row, .hero-art__item")?.querySelector("img, .post-thumb-fallback");
-    const title = link ? link.textContent.trim() || link.getAttribute("aria-label") : "";
     const loading = document.createElement("p");
-
     loading.className = "reader__loading";
     loading.textContent = "Loading…";
-    setSummary(title, "Loading…", thumb);
     parts.scroll.replaceChildren(loading);
     parts.permalink.href = url;
-    parts.time.textContent = "";
     updateProgress();
     markActive(url);
 
     reader.hidden = false;
-    setExpanded(true);
+    parts.scroll.focus({ preventScroll: true });
 
     if (!fromHistory) {
       const state = { reader: url };
@@ -233,7 +176,7 @@
   }
 
   /**
-   * Hides the reader and restores the list page's title.
+   * Hides the reader, restores the list page's title and returns focus to where it was.
    */
   function close() {
     if (!reader || reader.hidden) {
@@ -245,6 +188,8 @@
     reader.hidden = true;
     document.title = listTitle;
     markActive(null);
+    returnFocus?.focus({ preventScroll: true });
+    returnFocus = null;
   }
 
   /**
@@ -274,7 +219,7 @@
   });
 
   document.addEventListener("click", (event) => {
-    if (!reader || reader.hidden || reader.dataset.expanded !== "true") {
+    if (!reader || reader.hidden) {
       return;
     }
 
@@ -286,9 +231,8 @@
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && reader && !reader.hidden && reader.dataset.expanded === "true") {
-      setExpanded(false);
-      parts.toggle.focus();
+    if (event.key === "Escape" && reader && !reader.hidden) {
+      requestClose();
     }
   });
 

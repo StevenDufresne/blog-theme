@@ -257,6 +257,16 @@ function lab_notes_get_selected_style_css() {
 	);
 }
 
+/**
+ * Adds the selected style variation as a body class so styles can carry their own background texture.
+ */
+function lab_notes_style_body_class( $classes ) {
+	$classes[] = 'style-' . lab_notes_get_selected_style_slug();
+
+	return $classes;
+}
+add_filter( 'body_class', 'lab_notes_style_body_class' );
+
 function lab_notes_get_style_switch_url( $style_slug ) {
 	$request_uri = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '/';
 	$current_url = home_url( $request_uri );
@@ -420,9 +430,8 @@ function lab_notes_render_post_row() {
 		<div class="post-row__thumb" aria-hidden="true"><?php echo lab_notes_render_post_thumb( $post_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></div>
 		<div class="post-row__heading">
 			<h3 class="post-row__title"><a href="<?php the_permalink(); ?>" data-reader-link><?php the_title(); ?></a></h3>
-			<span class="post-row__date"><?php echo esc_html( get_the_date( 'M j, Y' ) ); ?></span>
+			<span class="post-row__meta"><?php echo esc_html( lab_notes_get_category_names( $post_id ) ); ?> · <?php echo esc_html( get_the_date( 'M j, Y' ) ); ?></span>
 		</div>
-		<span class="post-row__terms"><?php echo esc_html( lab_notes_get_category_names( $post_id ) ); ?></span>
 		<span class="post-row__time">
 			<?php
 			/* translators: %d: estimated reading time in minutes. */
@@ -642,7 +651,7 @@ function lab_notes_render_index_content_block() {
 	<?php if ( $show_hero ) : ?>
 		<section class="hero">
 			<div class="hero__copy">
-				<h1 class="hero__title"><?php echo esc_html( get_theme_mod( 'lab_notes_profile_bio', __( 'Notes from building, breaking, testing, and refining tools for the web.', 'lab-notes' ) ) ); ?></h1>
+				<h1 class="hero__title"><?php esc_html_e( 'Notes on making the web better.', 'lab-notes' ); ?></h1>
 				<form role="search" method="get" class="search-field" action="<?php echo esc_url( home_url( '/' ) ); ?>">
 					<label class="screen-reader-text" for="hero-search"><?php esc_html_e( 'Search posts', 'lab-notes' ); ?></label>
 					<?php echo lab_notes_icon( 'search' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
@@ -688,7 +697,7 @@ function lab_notes_render_archive_content_block() {
 }
 
 /**
- * Renders a single post or page; the reader panel loads this same markup.
+ * Renders a single post or page; the reader window loads this same markup.
  */
 function lab_notes_render_single_content_block() {
 	$post_id      = get_queried_object_id();
@@ -714,7 +723,7 @@ function lab_notes_render_single_content_block() {
 		lab_notes_reading_minutes( $current_post->ID )
 	);
 	?>
-	<article class="post-shell" data-reader-article data-reading-time="<?php echo esc_attr( $reading_time ); ?>">
+	<article class="post-shell" data-reader-article>
 		<a class="back-link" href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php esc_html_e( '← All posts', 'lab-notes' ); ?></a>
 		<header class="post-header">
 			<div class="post-meta">
