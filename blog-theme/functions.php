@@ -41,7 +41,7 @@ add_action( 'after_setup_theme', 'lab_notes_setup' );
 function lab_notes_scripts() {
 	wp_enqueue_style(
 		'lab-notes-fonts',
-		'https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Noto+Sans+Mono:wght@400;500;600&display=swap',
+		'https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&family=Noto+Sans+Mono:wght@400;500;600&display=swap',
 		array(),
 		null
 	);
@@ -55,12 +55,28 @@ function lab_notes_scripts() {
 	wp_add_inline_style( 'lab-notes-style', lab_notes_get_selected_style_css() );
 
 	wp_enqueue_script(
-		'lab-notes-availability',
-		get_theme_file_uri( 'assets/js/availability.js' ),
+		'lab-notes-style-menu',
+		get_theme_file_uri( 'assets/js/style-menu.js' ),
 		array(),
 		wp_get_theme()->get( 'Version' ),
-		true
+		array(
+			'in_footer' => true,
+			'strategy'  => 'defer',
+		)
 	);
+
+	if ( ! is_singular() ) {
+		wp_enqueue_script(
+			'lab-notes-post-reader',
+			get_theme_file_uri( 'assets/js/post-reader.js' ),
+			array(),
+			wp_get_theme()->get( 'Version' ),
+			array(
+				'in_footer' => true,
+				'strategy'  => 'defer',
+			)
+		);
+	}
 }
 add_action( 'wp_enqueue_scripts', 'lab_notes_scripts' );
 
@@ -323,42 +339,6 @@ function lab_notes_get_category_names( $post_id ) {
 	);
 }
 
-function lab_notes_category_query( $slugs, $posts_per_page = 3 ) {
-	foreach ( (array) $slugs as $slug ) {
-		$category = get_category_by_slug( $slug );
-
-		if ( ! $category ) {
-			continue;
-		}
-
-		return new WP_Query(
-			array(
-				'cat'                 => $category->term_id,
-				'posts_per_page'      => $posts_per_page,
-				'ignore_sticky_posts' => true,
-			)
-		);
-	}
-
-	return new WP_Query(
-		array(
-			'post__in' => array( 0 ),
-		)
-	);
-}
-
-function lab_notes_current_post_slug() {
-	$post_id = get_queried_object_id();
-
-	return $post_id ? get_post_field( 'post_name', $post_id ) : '';
-}
-
-function lab_notes_command_target( $fallback = 'current' ) {
-	$slug = lab_notes_current_post_slug();
-
-	return $slug ? $slug : $fallback;
-}
-
 function lab_notes_remove_duplicate_feature_image( $content, $post_id ) {
 	if ( ! has_post_thumbnail( $post_id ) ) {
 		return $content;
@@ -377,394 +357,413 @@ function lab_notes_remove_duplicate_feature_image( $content, $post_id ) {
 	return null === $content ? '' : $content;
 }
 
-function lab_notes_render_sidebar_block() {
+
+/**
+ * Returns the estimated reading time of a post in minutes.
+ */
+function lab_notes_reading_minutes( $post_id ) {
+	$words = str_word_count( wp_strip_all_tags( (string) get_post_field( 'post_content', $post_id ) ) );
+
+	return max( 1, (int) ceil( $words / 230 ) );
+}
+
+/**
+ * Returns the inline SVG markup for a theme icon.
+ */
+function lab_notes_icon( $name ) {
+	$paths = array(
+		'search' => '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+		'arrow'  => '<path d="M7 17 17 7M8 7h9v9"/>',
+		'gear'   => '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+	);
+
+	if ( empty( $paths[ $name ] ) ) {
+		return '';
+	}
+
+	return '<svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' . $paths[ $name ] . '</svg>';
+}
+
+/**
+ * Renders a post's square thumbnail, or a lettered tile when it has no featured image.
+ */
+function lab_notes_render_post_thumb( $post_id, $size = 'thumbnail' ) {
+	if ( has_post_thumbnail( $post_id ) ) {
+		return get_the_post_thumbnail(
+			$post_id,
+			$size,
+			array(
+				'alt'     => '',
+				'loading' => 'lazy',
+			)
+		);
+	}
+
+	$entry_type = lab_notes_get_entry_type( $post_id );
+
+	return sprintf(
+		'<span class="post-thumb-fallback type-%1$s">%2$s</span>',
+		esc_attr( $entry_type['class'] ),
+		esc_html( mb_substr( $entry_type['label'], 0, 1 ) )
+	);
+}
+
+/**
+ * Renders one row of the post list for the current post in the loop.
+ */
+function lab_notes_render_post_row() {
+	$post_id = get_the_ID();
+
 	ob_start();
 	?>
-	<aside class="sidebar" aria-label="<?php esc_attr_e( 'Profile and topics', 'lab-notes' ); ?>">
-		<section class="profile">
-			<?php $profile_image = lab_notes_daily_profile_image(); ?>
-			<div class="portrait" aria-hidden="true">
-				<?php if ( $profile_image ) : ?>
-					<img src="<?php echo esc_url( $profile_image ); ?>" alt="">
-				<?php endif; ?>
-			</div>
-			<h2><?php echo esc_html( get_theme_mod( 'lab_notes_profile_name', 'Steve D' ) ); ?></h2>
-			<div class="handle">
-				<div class="status-dot" aria-hidden="true"></div>
-				<span id="availability-status"><?php esc_html_e( 'offline', 'lab-notes' ); ?></span>
-			</div>
-			<p class="profile-copy"><?php echo esc_html( get_theme_mod( 'lab_notes_profile_bio', __( 'Notes from building, breaking, testing, and refining tools for the web.', 'lab-notes' ) ) ); ?></p>
-		</section>
-
-		<section class="stack-card" aria-label="<?php esc_attr_e( 'Topics', 'lab-notes' ); ?>">
+	<li class="post-row">
+		<div class="post-row__thumb" aria-hidden="true"><?php echo lab_notes_render_post_thumb( $post_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></div>
+		<div class="post-row__heading">
+			<h3 class="post-row__title"><a href="<?php the_permalink(); ?>" data-reader-link><?php the_title(); ?></a></h3>
+			<span class="post-row__date"><?php echo esc_html( get_the_date( 'M j, Y' ) ); ?></span>
+		</div>
+		<span class="post-row__terms"><?php echo esc_html( lab_notes_get_category_names( $post_id ) ); ?></span>
+		<span class="post-row__time">
 			<?php
-			$categories = get_categories(
-				array(
-					'hide_empty' => true,
-					'orderby'    => 'name',
-					'order'      => 'ASC',
+			/* translators: %d: estimated reading time in minutes. */
+			printf( esc_html__( '%d min', 'lab-notes' ), (int) lab_notes_reading_minutes( $post_id ) );
+			?>
+		</span>
+		<span class="post-row__open"><?php echo lab_notes_icon( 'arrow' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
+	</li>
+	<?php
+
+	return ob_get_clean();
+}
+
+/**
+ * Renders the main query as a post list with pagination.
+ */
+function lab_notes_render_post_list() {
+	if ( ! have_posts() ) {
+		return '<p class="post-list__empty">' . esc_html__( 'Nothing here yet. Publish a post and it will show up in this list.', 'lab-notes' ) . '</p>';
+	}
+
+	$rows = '';
+
+	while ( have_posts() ) {
+		the_post();
+		$rows .= lab_notes_render_post_row();
+	}
+
+	rewind_posts();
+
+	$pagination = get_the_posts_pagination(
+		array(
+			'mid_size'  => 1,
+			'prev_text' => __( 'Newer', 'lab-notes' ),
+			'next_text' => __( 'Older', 'lab-notes' ),
+		)
+	);
+
+	return '<ol class="post-list">' . $rows . '</ol>' . $pagination;
+}
+
+/**
+ * Renders one linked image in the hero collage; duplicates are hidden from assistive tech and keyboard focus.
+ */
+function lab_notes_render_hero_art_item( $item, $is_duplicate ) {
+	return sprintf(
+		'<a class="hero-art__item" href="%1$s" %2$s data-reader-link>%3$s</a>',
+		esc_url( $item['url'] ),
+		$is_duplicate ? 'aria-hidden="true" tabindex="-1"' : 'aria-label="' . esc_attr( $item['title'] ) . '"',
+		$item['image']
+	);
+}
+
+/**
+ * Renders two scrolling columns of recent featured images, or the profile portrait when there are none.
+ */
+function lab_notes_render_hero_art() {
+	$query = new WP_Query(
+		array(
+			'posts_per_page'      => 5,
+			'ignore_sticky_posts' => true,
+			'no_found_rows'       => true,
+			'meta_key'            => '_thumbnail_id', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+		)
+	);
+
+	ob_start();
+
+	if ( $query->have_posts() ) {
+		$items = array();
+
+		while ( $query->have_posts() ) {
+			$query->the_post();
+			$items[] = array(
+				'url'   => get_permalink(),
+				'title' => get_the_title(),
+				'image' => get_the_post_thumbnail( get_the_ID(), 'medium_large', array( 'alt' => '' ) ),
+			);
+		}
+		wp_reset_postdata();
+
+		echo '<div class="hero-art">';
+
+		foreach ( array( 0, 1 ) as $column ) {
+			$column_items = array_values(
+				array_filter(
+					$items,
+					static function ( $index ) use ( $column ) {
+						return $index % 2 === $column;
+					},
+					ARRAY_FILTER_USE_KEY
 				)
 			);
 
-			echo '<nav class="path-list" aria-label="' . esc_attr__( 'Categories', 'lab-notes' ) . '">';
-			printf(
-				'<a class="path-link" href="%s">%s</a>',
-				esc_url( home_url( '/' ) ),
-				esc_html__( '~/home', 'lab-notes' )
-			);
-			if ( $categories ) {
-				foreach ( $categories as $category ) {
-					printf(
-						'<a class="path-link" href="%s">~/%s</a>',
-						esc_url( get_category_link( $category ) ),
-						esc_html( $category->slug )
-					);
-				}
-			} else {
-				printf(
-					'<a class="path-link" href="%s">%s</a>',
-					esc_url( home_url( '/' ) ),
-					esc_html__( '~/entries', 'lab-notes' )
-				);
+			if ( ! $column_items ) {
+				continue;
 			}
-			echo '</nav>';
-			?>
-		</section>
 
-		<section class="stack-card" aria-label="<?php esc_attr_e( 'Style variations', 'lab-notes' ); ?>">
-			<div class="stack-title"><?php esc_html_e( 'Style', 'lab-notes' ); ?></div>
-			<nav class="style-list" aria-label="<?php esc_attr_e( 'Style variations', 'lab-notes' ); ?>">
-				<?php
-				$selected_style = lab_notes_get_selected_style_slug();
-				foreach ( lab_notes_get_style_variations() as $style ) :
-					$colors           = $style['colors'];
-					$style_properties = sprintf(
-						'--style-bg: %s; --style-text: %s; --style-accent: %s;',
-						esc_attr( $colors['background'] ?? '#090909' ),
-						esc_attr( $colors['text'] ?? '#eeeeea' ),
-						esc_attr( $colors['accent'] ?? '#d7e82a' )
-					);
-					$is_selected      = $style['slug'] === $selected_style;
-					?>
-					<a
-						class="style-link"
-						href="<?php echo esc_url( lab_notes_get_style_switch_url( $style['slug'] ) ); ?>"
-						style="<?php echo esc_attr( $style_properties ); ?>"
-						<?php echo $is_selected ? 'aria-current="true"' : ''; ?>
-					>
-						<span class="style-swatch" aria-hidden="true"></span>
-						<span class="style-name"><?php echo esc_html( $style['title'] ); ?></span>
-					</a>
+			$loop = $column_items;
+			while ( count( $loop ) < 4 ) {
+				$loop = array_merge( $loop, $column_items );
+			}
+
+			echo '<div class="hero-art__column"><div class="hero-art__track">';
+			foreach ( array_merge( $loop, $loop ) as $index => $item ) {
+				echo lab_notes_render_hero_art_item( $item, $index >= count( $column_items ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			}
+			echo '</div></div>';
+		}
+		echo '</div>';
+	} else {
+		$profile_image = lab_notes_daily_profile_image();
+
+		if ( $profile_image ) {
+			printf(
+				'<div class="hero-art hero-art--portrait"><img src="%s" alt=""></div>',
+				esc_url( $profile_image )
+			);
+		}
+	}
+
+	return ob_get_clean();
+}
+
+/**
+ * Returns the CSS custom properties that color a style variation's swatch.
+ */
+function lab_notes_get_style_swatch_properties( $style ) {
+	$colors = $style['colors'];
+
+	return sprintf(
+		'--style-bg: %s; --style-text: %s; --style-accent: %s;',
+		$colors['background'] ?? '#131217',
+		$colors['text'] ?? '#f3f2f7',
+		$colors['accent'] ?? '#c25cf5'
+	);
+}
+
+/**
+ * Renders the site header with profile, category navigation and style switcher.
+ */
+function lab_notes_render_header_block() {
+	$profile_image = lab_notes_daily_profile_image();
+	$categories    = get_categories(
+		array(
+			'hide_empty' => true,
+			'orderby'    => 'name',
+			'order'      => 'ASC',
+		)
+	);
+
+	ob_start();
+	?>
+	<header class="site-header">
+		<a class="brand" href="<?php echo esc_url( home_url( '/' ) ); ?>">
+			<span class="brand__portrait" aria-hidden="true">
+				<?php if ( $profile_image ) : ?>
+					<img src="<?php echo esc_url( $profile_image ); ?>" alt="">
+				<?php endif; ?>
+			</span>
+			<span class="brand__name"><?php echo esc_html( get_theme_mod( 'lab_notes_profile_name', 'Steve D' ) ); ?></span>
+		</a>
+
+		<?php if ( $categories ) : ?>
+			<nav class="site-nav" aria-label="<?php esc_attr_e( 'Categories', 'lab-notes' ); ?>">
+				<?php foreach ( $categories as $category ) : ?>
+					<a href="<?php echo esc_url( get_category_link( $category ) ); ?>" <?php echo is_category( $category->term_id ) ? 'aria-current="page"' : ''; ?>><?php echo esc_html( $category->name ); ?></a>
 				<?php endforeach; ?>
 			</nav>
-		</section>
-	</aside>
-	<?php
-
-	return ob_get_clean();
-}
-
-function lab_notes_render_index_content_block() {
-	$featured_query = new WP_Query(
-		array(
-			'posts_per_page'      => 1,
-			'ignore_sticky_posts' => true,
-		)
-	);
-
-	$entries_query = new WP_Query(
-		array(
-			'posts_per_page'      => 6,
-			'ignore_sticky_posts' => true,
-		)
-	);
-
-	$skills_query = lab_notes_category_query( array( 'skills', 'skill' ), 3 );
-
-	ob_start();
-	?>
-	<section class="main-grid">
-		<section class="window wide note-feature" aria-labelledby="feature-title">
-			<div class="window-bar">
-				<div class="lights" aria-hidden="true"></div>
-				<div class="window-title" id="feature-title">cat ~/entries/latest.md</div>
-			</div>
-			<div class="window-body feature-body">
-				<?php if ( $featured_query->have_posts() ) : ?>
-					<?php
-					while ( $featured_query->have_posts() ) :
-						$featured_query->the_post();
-						?>
-						<div class="note-meta">
-							<span><?php echo esc_html( get_the_date( 'Y-m-d' ) ); ?></span>
-							<span><?php echo esc_html( lab_notes_get_category_names( get_the_ID() ) ); ?></span>
-						</div>
-						<h2><a class="feature-title-link" href="<?php the_permalink(); ?>"><?php the_title(); ?></a></h2>
-						<p><?php echo esc_html( get_the_excerpt() ); ?></p>
-					<?php endwhile; ?>
-					<?php wp_reset_postdata(); ?>
-				<?php else : ?>
-					<div class="note-meta">
-						<span><?php esc_html_e( 'Empty', 'lab-notes' ); ?></span>
-						<span>--</span>
-						<span><?php esc_html_e( 'Entries', 'lab-notes' ); ?></span>
-					</div>
-					<h2><?php esc_html_e( 'No entries yet', 'lab-notes' ); ?></h2>
-					<p><?php esc_html_e( 'Publish a post and it will appear here automatically.', 'lab-notes' ); ?></p>
-				<?php endif; ?>
-			</div>
-		</section>
-
-		<section class="window wide" id="articles" aria-labelledby="articles-title">
-			<div class="window-bar">
-				<div class="lights" aria-hidden="true"></div>
-				<div class="window-title" id="articles-title">ls -t ~/entries | head -n 6</div>
-			</div>
-			<div class="window-body">
-				<div class="article-list">
-					<?php if ( $entries_query->have_posts() ) : ?>
-						<?php
-						while ( $entries_query->have_posts() ) :
-							$entries_query->the_post();
-							$entry_type = lab_notes_get_entry_type( get_the_ID() );
-							?>
-							<div class="article-row">
-								<div class="type-dot <?php echo esc_attr( $entry_type['class'] ); ?>" aria-hidden="true"></div>
-								<div class="entry-copy">
-									<span class="date"><?php echo esc_html( $entry_type['label'] ); ?></span>
-									<h3><a href="<?php the_permalink(); ?>"><?php the_title(); ?></a></h3>
-									<p><?php echo esc_html( get_the_excerpt() ); ?></p>
-								</div>
-								<span class="count"><?php echo esc_html( get_the_date( 'm/d/Y' ) ); ?></span>
-							</div>
-						<?php endwhile; ?>
-						<?php wp_reset_postdata(); ?>
-					<?php else : ?>
-						<div class="article-row">
-							<div class="type-dot note" aria-hidden="true"></div>
-							<div class="entry-copy">
-								<span class="date"><?php esc_html_e( 'Empty', 'lab-notes' ); ?></span>
-								<h3><?php esc_html_e( 'No entries yet', 'lab-notes' ); ?></h3>
-								<p><?php esc_html_e( 'Publish a post and it will show up in this list.', 'lab-notes' ); ?></p>
-							</div>
-							<span class="count">--</span>
-						</div>
-					<?php endif; ?>
-				</div>
-			</div>
-		</section>
-
-		<?php if ( $skills_query->have_posts() ) : ?>
-			<section class="window wide" aria-labelledby="skills-title">
-				<div class="window-bar">
-					<div class="lights" aria-hidden="true"></div>
-					<div class="window-title" id="skills-title">ls ~/.claude/skills</div>
-				</div>
-				<div class="window-body">
-					<div class="timeline">
-						<?php
-						while ( $skills_query->have_posts() ) :
-							$skills_query->the_post();
-							?>
-							<article class="timeline-item">
-								<div class="timeline-dot" aria-hidden="true"></div>
-								<div>
-									<h3><a href="<?php the_permalink(); ?>"><?php the_title(); ?></a></h3>
-									<p><?php echo esc_html( get_the_excerpt() ); ?></p>
-								</div>
-							</article>
-						<?php endwhile; ?>
-						<?php wp_reset_postdata(); ?>
-					</div>
-				</div>
-			</section>
 		<?php endif; ?>
-	</section>
+
+		<?php
+		$styles         = lab_notes_get_style_variations();
+		$selected_style = lab_notes_get_selected_style_slug();
+		?>
+		<details class="style-menu">
+			<summary class="style-menu__toggle" aria-label="<?php esc_attr_e( 'Settings', 'lab-notes' ); ?>">
+				<?php echo lab_notes_icon( 'gear' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+			</summary>
+			<div class="style-menu__panel">
+				<h2 class="style-menu__label" id="style-menu-label"><?php esc_html_e( 'Style', 'lab-notes' ); ?></h2>
+				<nav class="style-list" aria-labelledby="style-menu-label">
+					<?php foreach ( $styles as $style ) : ?>
+						<a
+							class="style-link"
+							href="<?php echo esc_url( lab_notes_get_style_switch_url( $style['slug'] ) ); ?>"
+							<?php echo $style['slug'] === $selected_style ? 'aria-current="true"' : ''; ?>
+						>
+							<span class="style-swatch" style="<?php echo esc_attr( lab_notes_get_style_swatch_properties( $style ) ); ?>" aria-hidden="true"></span>
+							<span class="style-name"><?php echo esc_html( $style['title'] ); ?></span>
+						</a>
+					<?php endforeach; ?>
+				</nav>
+			</div>
+		</details>
+	</header>
 	<?php
 
 	return ob_get_clean();
 }
 
-function lab_notes_render_single_content_block() {
-	$post_id       = get_queried_object_id();
-	$current_post  = $post_id ? get_post( $post_id ) : null;
-	$entry_command = sprintf( 'cat ~/entries/%s.md', lab_notes_command_target() );
+/**
+ * Renders the home and search view: the hero on the first page, then the post list.
+ */
+function lab_notes_render_index_content_block() {
+	$show_hero = ! is_paged() && ! is_search();
+
+	if ( is_search() ) {
+		/* translators: %s: search query. */
+		$heading = sprintf( __( 'Results for “%s”', 'lab-notes' ), get_search_query() );
+	} else {
+		$heading = __( 'Latest', 'lab-notes' );
+	}
 
 	ob_start();
 	?>
-	<section class="main-grid">
-		<article class="window" aria-labelledby="post-title">
-			<div class="window-bar">
-				<div class="window-title window-nav-title">
-					<a class="back-link" href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php esc_html_e( 'Back to Index', 'lab-notes' ); ?></a>
-					<span class="title-separator" aria-hidden="true">|</span>
-					<span><?php echo esc_html( $entry_command ); ?></span>
-				</div>
+	<?php if ( $show_hero ) : ?>
+		<section class="hero">
+			<div class="hero__copy">
+				<h1 class="hero__title"><?php echo esc_html( get_theme_mod( 'lab_notes_profile_bio', __( 'Notes from building, breaking, testing, and refining tools for the web.', 'lab-notes' ) ) ); ?></h1>
+				<form role="search" method="get" class="search-field" action="<?php echo esc_url( home_url( '/' ) ); ?>">
+					<label class="screen-reader-text" for="hero-search"><?php esc_html_e( 'Search posts', 'lab-notes' ); ?></label>
+					<?php echo lab_notes_icon( 'search' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+					<input id="hero-search" type="search" name="s" placeholder="<?php esc_attr_e( 'Search posts', 'lab-notes' ); ?>" value="<?php echo esc_attr( get_search_query() ); ?>">
+				</form>
 			</div>
-			<div class="window-body">
-				<div class="post-shell">
-					<?php if ( $current_post instanceof WP_Post ) : ?>
-						<?php
-						setup_postdata( $current_post );
-						$entry_type       = lab_notes_get_entry_type( $current_post->ID );
-						$post_type_object = get_post_type_object( get_post_type( $current_post ) );
-						$post_type_label  = $post_type_object ? $post_type_object->labels->singular_name : __( 'Entry', 'lab-notes' );
-						?>
-						<header class="post-header">
-							<div class="post-meta">
-								<span><?php echo esc_html( $entry_type['label'] ); ?></span>
-								<span><?php echo esc_html( get_the_date( 'Y-m-d', $current_post ) ); ?></span>
-								<span><?php echo esc_html( $post_type_label ); ?></span>
-							</div>
-							<h1 class="post-title" id="post-title"><?php echo esc_html( get_the_title( $current_post ) ); ?></h1>
-							<?php if ( has_post_thumbnail( $current_post ) ) : ?>
-								<figure class="post-feature-image">
-									<?php echo get_the_post_thumbnail( $current_post, 'large' ); ?>
-								</figure>
-							<?php endif; ?>
-							<?php if ( has_excerpt( $current_post ) ) : ?>
-								<p class="post-dek"><?php echo esc_html( get_the_excerpt( $current_post ) ); ?></p>
-							<?php endif; ?>
-						</header>
+			<?php echo lab_notes_render_hero_art(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+		</section>
+	<?php endif; ?>
 
-						<div class="post-body">
-							<?php echo lab_notes_remove_duplicate_feature_image( apply_filters( 'the_content', $current_post->post_content ), $current_post->ID ); ?>
-						</div>
-						<?php wp_reset_postdata(); ?>
-					<?php else : ?>
-						<header class="post-header">
-							<div class="post-meta">
-								<span><?php esc_html_e( 'Missing', 'lab-notes' ); ?></span>
-								<span>--</span>
-								<span><?php esc_html_e( 'Entry', 'lab-notes' ); ?></span>
-							</div>
-							<h1 class="post-title" id="post-title"><?php esc_html_e( 'No content found', 'lab-notes' ); ?></h1>
-							<p class="post-dek"><?php esc_html_e( 'WordPress did not provide a post or page for this view.', 'lab-notes' ); ?></p>
-						</header>
-					<?php endif; ?>
-				</div>
-			</div>
-		</article>
-
+	<section class="post-section" aria-labelledby="post-section-title">
+		<h2 class="section-heading" id="post-section-title"><?php echo esc_html( $heading ); ?></h2>
+		<?php echo lab_notes_render_post_list(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 	</section>
 	<?php
 
 	return ob_get_clean();
 }
 
+/**
+ * Renders a category or archive view: its title and description, then the post list.
+ */
 function lab_notes_render_archive_content_block() {
-	$queried_object = get_queried_object();
-	$is_category    = $queried_object instanceof WP_Term && is_category();
-	$slug           = $is_category ? $queried_object->slug : sanitize_title( get_the_archive_title() );
-	$title          = $is_category ? single_cat_title( '', false ) : get_the_archive_title();
+	$is_category = is_category();
+	$title       = $is_category ? single_cat_title( '', false ) : get_the_archive_title();
 
 	ob_start();
 	?>
-	<section class="main-grid">
-		<section class="window wide note-feature" aria-labelledby="archive-title">
-			<div class="window-bar">
-				<div class="window-title window-nav-title" id="archive-title">
-					<a class="back-link" href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php esc_html_e( 'Back to Index', 'lab-notes' ); ?></a>
-					<span class="title-separator" aria-hidden="true">|</span>
-					<span>cat ~/categories/<?php echo esc_html( $slug ? $slug : 'entries' ); ?>.md</span>
-				</div>
-			</div>
-			<div class="window-body feature-body">
-				<div class="note-meta">
-					<span><?php echo esc_html( $is_category ? __( 'Category', 'lab-notes' ) : __( 'Archive', 'lab-notes' ) ); ?></span>
-					<span><?php echo esc_html( $title ); ?></span>
-				</div>
-				<h2><?php echo esc_html( $title ); ?></h2>
-				<?php if ( $is_category && category_description() ) : ?>
-					<?php echo wp_kses_post( category_description() ); ?>
-				<?php else : ?>
-					<p><?php esc_html_e( 'A filtered view of entries filed under this category.', 'lab-notes' ); ?></p>
-				<?php endif; ?>
-			</div>
-		</section>
+	<header class="archive-header">
+		<span class="eyebrow"><?php echo esc_html( $is_category ? __( 'Category', 'lab-notes' ) : __( 'Archive', 'lab-notes' ) ); ?></span>
+		<h1 class="archive-title"><?php echo esc_html( $title ); ?></h1>
+		<?php if ( $is_category && category_description() ) : ?>
+			<div class="archive-description"><?php echo wp_kses_post( category_description() ); ?></div>
+		<?php endif; ?>
+	</header>
 
-		<section class="window wide" aria-labelledby="archive-entries-title">
-			<div class="window-bar">
-				<div class="lights" aria-hidden="true"></div>
-				<div class="window-title" id="archive-entries-title">ls -t ~/entries --category=<?php echo esc_html( $slug ? $slug : 'entries' ); ?></div>
-			</div>
-			<div class="window-body">
-				<div class="article-list">
-					<?php if ( have_posts() ) : ?>
-						<?php
-						while ( have_posts() ) :
-							the_post();
-							$entry_type = lab_notes_get_entry_type( get_the_ID() );
-							?>
-							<div class="article-row">
-								<div class="type-dot <?php echo esc_attr( $entry_type['class'] ); ?>" aria-hidden="true"></div>
-								<div class="entry-copy">
-									<span class="date"><?php echo esc_html( $entry_type['label'] ); ?></span>
-									<h3><a href="<?php the_permalink(); ?>"><?php the_title(); ?></a></h3>
-									<p><?php echo esc_html( get_the_excerpt() ); ?></p>
-								</div>
-								<span class="count"><?php echo esc_html( get_the_date( 'm/d/Y' ) ); ?></span>
-							</div>
-						<?php endwhile; ?>
-					<?php else : ?>
-						<div class="article-row">
-							<div class="type-dot note" aria-hidden="true"></div>
-							<div class="entry-copy">
-								<span class="date"><?php esc_html_e( 'Empty', 'lab-notes' ); ?></span>
-								<h3><?php esc_html_e( 'No entries in this archive yet', 'lab-notes' ); ?></h3>
-								<p><?php esc_html_e( 'Add a post here and it will show up automatically.', 'lab-notes' ); ?></p>
-							</div>
-							<span class="count">--</span>
-						</div>
-					<?php endif; ?>
-				</div>
-			</div>
-		</section>
+	<section class="post-section" aria-label="<?php esc_attr_e( 'Posts', 'lab-notes' ); ?>">
+		<?php echo lab_notes_render_post_list(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 	</section>
 	<?php
 
 	return ob_get_clean();
 }
 
+/**
+ * Renders a single post or page; the reader panel loads this same markup.
+ */
+function lab_notes_render_single_content_block() {
+	$post_id      = get_queried_object_id();
+	$current_post = $post_id ? get_post( $post_id ) : null;
+
+	ob_start();
+
+	if ( ! $current_post instanceof WP_Post ) {
+		?>
+		<article class="post-shell">
+			<h1 class="post-title"><?php esc_html_e( 'No content found', 'lab-notes' ); ?></h1>
+			<p class="post-dek"><?php esc_html_e( 'WordPress did not provide a post or page for this view.', 'lab-notes' ); ?></p>
+		</article>
+		<?php
+		return ob_get_clean();
+	}
+
+	setup_postdata( $current_post );
+	$entry_type   = lab_notes_get_entry_type( $current_post->ID );
+	$reading_time = sprintf(
+		/* translators: %d: estimated reading time in minutes. */
+		__( '%d min read', 'lab-notes' ),
+		lab_notes_reading_minutes( $current_post->ID )
+	);
+	?>
+	<article class="post-shell" data-reader-article data-reading-time="<?php echo esc_attr( $reading_time ); ?>">
+		<a class="back-link" href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php esc_html_e( '← All posts', 'lab-notes' ); ?></a>
+		<header class="post-header">
+			<div class="post-meta">
+				<span class="post-meta__type type-<?php echo esc_attr( $entry_type['class'] ); ?>"><?php echo esc_html( lab_notes_get_category_names( $current_post->ID ) ); ?></span>
+				<span><?php echo esc_html( get_the_date( 'M j, Y', $current_post ) ); ?></span>
+				<span><?php echo esc_html( $reading_time ); ?></span>
+			</div>
+			<h1 class="post-title"><?php echo esc_html( get_the_title( $current_post ) ); ?></h1>
+			<?php if ( has_excerpt( $current_post ) ) : ?>
+				<p class="post-dek"><?php echo esc_html( get_the_excerpt( $current_post ) ); ?></p>
+			<?php endif; ?>
+			<?php if ( has_post_thumbnail( $current_post ) ) : ?>
+				<figure class="post-feature-image">
+					<?php echo get_the_post_thumbnail( $current_post, 'large' ); ?>
+				</figure>
+			<?php endif; ?>
+		</header>
+
+		<div class="post-body">
+			<?php echo lab_notes_remove_duplicate_feature_image( apply_filters( 'the_content', $current_post->post_content ), $current_post->ID ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+		</div>
+	</article>
+	<?php
+	wp_reset_postdata();
+
+	return ob_get_clean();
+}
+
+/**
+ * Registers the theme's server-rendered blocks.
+ */
 function lab_notes_register_dynamic_blocks() {
-	register_block_type(
-		'lab-notes/sidebar',
-		array(
-			'api_version'     => 3,
-			'title'           => __( 'Lab Notes Sidebar', 'lab-notes' ),
-			'category'        => 'theme',
-			'render_callback' => 'lab_notes_render_sidebar_block',
-		)
+	$blocks = array(
+		'lab-notes/header'          => array( __( 'Lab Notes Header', 'lab-notes' ), 'lab_notes_render_header_block' ),
+		'lab-notes/index-content'   => array( __( 'Lab Notes Index Content', 'lab-notes' ), 'lab_notes_render_index_content_block' ),
+		'lab-notes/single-content'  => array( __( 'Lab Notes Single Content', 'lab-notes' ), 'lab_notes_render_single_content_block' ),
+		'lab-notes/archive-content' => array( __( 'Lab Notes Archive Content', 'lab-notes' ), 'lab_notes_render_archive_content_block' ),
 	);
 
-	register_block_type(
-		'lab-notes/index-content',
-		array(
-			'api_version'     => 3,
-			'title'           => __( 'Lab Notes Index Content', 'lab-notes' ),
-			'category'        => 'theme',
-			'render_callback' => 'lab_notes_render_index_content_block',
-		)
-	);
-
-	register_block_type(
-		'lab-notes/single-content',
-		array(
-			'api_version'     => 3,
-			'title'           => __( 'Lab Notes Single Content', 'lab-notes' ),
-			'category'        => 'theme',
-			'render_callback' => 'lab_notes_render_single_content_block',
-		)
-	);
-
-	register_block_type(
-		'lab-notes/archive-content',
-		array(
-			'api_version'     => 3,
-			'title'           => __( 'Lab Notes Archive Content', 'lab-notes' ),
-			'category'        => 'theme',
-			'render_callback' => 'lab_notes_render_archive_content_block',
-		)
-	);
+	foreach ( $blocks as $name => list( $title, $callback ) ) {
+		register_block_type(
+			$name,
+			array(
+				'api_version'     => 3,
+				'title'           => $title,
+				'category'        => 'theme',
+				'render_callback' => $callback,
+			)
+		);
+	}
 }
 add_action( 'init', 'lab_notes_register_dynamic_blocks' );

@@ -23,7 +23,7 @@
     });
   }
 
-  registerLabNotesBlock("lab-notes/sidebar", __("Lab Notes Sidebar", "lab-notes"));
+  registerLabNotesBlock("lab-notes/header", __("Lab Notes Header", "lab-notes"));
   registerLabNotesBlock("lab-notes/index-content", __("Lab Notes Index Content", "lab-notes"));
   registerLabNotesBlock("lab-notes/single-content", __("Lab Notes Single Content", "lab-notes"));
   registerLabNotesBlock("lab-notes/archive-content", __("Lab Notes Archive Content", "lab-notes"));
