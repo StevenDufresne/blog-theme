@@ -420,9 +420,8 @@ function lab_notes_render_post_row() {
 		<div class="post-row__thumb" aria-hidden="true"><?php echo lab_notes_render_post_thumb( $post_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></div>
 		<div class="post-row__heading">
 			<h3 class="post-row__title"><a href="<?php the_permalink(); ?>" data-reader-link><?php the_title(); ?></a></h3>
-			<span class="post-row__date"><?php echo esc_html( get_the_date( 'M j, Y' ) ); ?></span>
+			<span class="post-row__meta"><?php echo esc_html( lab_notes_get_category_names( $post_id ) ); ?> · <?php echo esc_html( get_the_date( 'M j, Y' ) ); ?></span>
 		</div>
-		<span class="post-row__terms"><?php echo esc_html( lab_notes_get_category_names( $post_id ) ); ?></span>
 		<span class="post-row__time">
 			<?php
 			/* translators: %d: estimated reading time in minutes. */
@@ -688,7 +687,7 @@ function lab_notes_render_archive_content_block() {
 }
 
 /**
- * Renders a single post or page; the reader panel loads this same markup.
+ * Renders a single post or page; the reader window loads this same markup.
  */
 function lab_notes_render_single_content_block() {
 	$post_id      = get_queried_object_id();
@@ -714,7 +713,7 @@ function lab_notes_render_single_content_block() {
 		lab_notes_reading_minutes( $current_post->ID )
 	);
 	?>
-	<article class="post-shell" data-reader-article data-reading-time="<?php echo esc_attr( $reading_time ); ?>">
+	<article class="post-shell" data-reader-article>
 		<a class="back-link" href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php esc_html_e( '← All posts', 'lab-notes' ); ?></a>
 		<header class="post-header">
 			<div class="post-meta">
