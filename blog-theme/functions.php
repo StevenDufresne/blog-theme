@@ -684,42 +684,33 @@ function lab_notes_archive_document_title( $parts ) {
 add_filter( 'document_title_parts', 'lab_notes_archive_document_title' );
 
 /**
- * Returns the featured post: the newest sticky post, or else the newest post with a featured image.
+ * Returns the newest published post.
  */
-function lab_notes_get_featured_post_id() {
-	$sticky = array_filter( array_map( 'intval', (array) get_option( 'sticky_posts', array() ) ) );
-	$args   = array(
-		'post_type'           => 'post',
-		'post_status'         => 'publish',
-		'posts_per_page'      => 1,
-		'ignore_sticky_posts' => true,
-		'no_found_rows'       => true,
-		'fields'              => 'ids',
+function lab_notes_get_latest_post_id() {
+	$ids = get_posts(
+		array(
+			'post_type'           => 'post',
+			'post_status'         => 'publish',
+			'posts_per_page'      => 1,
+			'ignore_sticky_posts' => true,
+			'no_found_rows'       => true,
+			'fields'              => 'ids',
+		)
 	);
-
-	if ( $sticky ) {
-		$ids = get_posts( $args + array( 'post__in' => $sticky ) );
-
-		if ( $ids ) {
-			return (int) $ids[0];
-		}
-	}
-
-	$ids = get_posts( $args + array( 'meta_key' => '_thumbnail_id' ) );
 
 	return $ids ? (int) $ids[0] : 0;
 }
 
 /**
- * Renders the featured post as a large card.
+ * Renders the newest post as a large card.
  */
-function lab_notes_render_featured_post( $post_id ) {
+function lab_notes_render_latest_post( $post_id ) {
 	$excerpt = wp_trim_words( get_the_excerpt( $post_id ), 32 );
 
 	ob_start();
 	?>
-	<section class="featured" aria-labelledby="featured-heading">
-		<h2 class="section-heading" id="featured-heading"><?php esc_html_e( 'Featured', 'lab-notes' ); ?></h2>
+	<section class="featured" aria-labelledby="latest-heading">
+		<h2 class="section-heading" id="latest-heading"><?php esc_html_e( 'Latest', 'lab-notes' ); ?></h2>
 		<article class="featured-card">
 			<div class="featured-card__media" aria-hidden="true"><?php echo lab_notes_render_post_thumb( $post_id, 'large' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></div>
 			<div class="featured-card__body">
@@ -747,14 +738,14 @@ function lab_notes_render_featured_post( $post_id ) {
  * Renders the home and search view: the hero on the first page, then the post list.
  */
 function lab_notes_render_index_content_block() {
-	$show_hero   = ! is_paged() && ! is_search();
-	$featured_id = $show_hero ? lab_notes_get_featured_post_id() : 0;
+	$show_hero = ! is_paged() && ! is_search();
+	$latest_id = $show_hero ? lab_notes_get_latest_post_id() : 0;
 
 	if ( is_search() ) {
 		/* translators: %s: search query. */
 		$heading = sprintf( __( 'Results for “%s”', 'lab-notes' ), get_search_query() );
 	} else {
-		$heading = __( 'Latest', 'lab-notes' );
+		$heading = $show_hero ? __( 'More posts', 'lab-notes' ) : __( 'Latest', 'lab-notes' );
 	}
 
 	ob_start();
@@ -773,13 +764,13 @@ function lab_notes_render_index_content_block() {
 		</section>
 	<?php endif; ?>
 
-	<?php if ( $featured_id ) : ?>
-		<?php echo lab_notes_render_featured_post( $featured_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+	<?php if ( $latest_id ) : ?>
+		<?php echo lab_notes_render_latest_post( $latest_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 	<?php endif; ?>
 
 	<section class="post-section" aria-labelledby="post-section-title">
 		<h2 class="section-heading" id="post-section-title"><?php echo esc_html( $heading ); ?></h2>
-		<?php echo lab_notes_render_post_list( ! $show_hero, $featured_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+		<?php echo lab_notes_render_post_list( ! $show_hero, $latest_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 		<?php if ( $show_hero ) : ?>
 			<a class="see-all" href="<?php echo esc_url( lab_notes_archive_url() ); ?>"><?php esc_html_e( 'See all posts', 'lab-notes' ); ?> <?php echo lab_notes_icon( 'arrow' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></a>
 		<?php endif; ?>
