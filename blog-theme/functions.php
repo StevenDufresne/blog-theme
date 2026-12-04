@@ -435,7 +435,7 @@ function lab_notes_render_post_row() {
 /**
  * Renders the main query as a post list with pagination.
  */
-function lab_notes_render_post_list( $paginate = true ) {
+function lab_notes_render_post_list( $paginate = true, $exclude_id = 0 ) {
 	if ( ! have_posts() ) {
 		return '<p class="post-list__empty">' . esc_html__( 'Nothing here yet. Publish a post and it will show up in this list.', 'lab-notes' ) . '</p>';
 	}
@@ -444,7 +444,10 @@ function lab_notes_render_post_list( $paginate = true ) {
 
 	while ( have_posts() ) {
 		the_post();
-		$rows .= lab_notes_render_post_row();
+
+		if ( get_the_ID() !== $exclude_id ) {
+			$rows .= lab_notes_render_post_row();
+		}
 	}
 
 	rewind_posts();
@@ -681,10 +684,71 @@ function lab_notes_archive_document_title( $parts ) {
 add_filter( 'document_title_parts', 'lab_notes_archive_document_title' );
 
 /**
+ * Returns the featured post: the newest sticky post, or else the newest post with a featured image.
+ */
+function lab_notes_get_featured_post_id() {
+	$sticky = array_filter( array_map( 'intval', (array) get_option( 'sticky_posts', array() ) ) );
+	$args   = array(
+		'post_type'           => 'post',
+		'post_status'         => 'publish',
+		'posts_per_page'      => 1,
+		'ignore_sticky_posts' => true,
+		'no_found_rows'       => true,
+		'fields'              => 'ids',
+	);
+
+	if ( $sticky ) {
+		$ids = get_posts( $args + array( 'post__in' => $sticky ) );
+
+		if ( $ids ) {
+			return (int) $ids[0];
+		}
+	}
+
+	$ids = get_posts( $args + array( 'meta_key' => '_thumbnail_id' ) );
+
+	return $ids ? (int) $ids[0] : 0;
+}
+
+/**
+ * Renders the featured post as a large card.
+ */
+function lab_notes_render_featured_post( $post_id ) {
+	$excerpt = wp_trim_words( get_the_excerpt( $post_id ), 32 );
+
+	ob_start();
+	?>
+	<section class="featured" aria-labelledby="featured-heading">
+		<h2 class="section-heading" id="featured-heading"><?php esc_html_e( 'Featured', 'lab-notes' ); ?></h2>
+		<article class="featured-card">
+			<div class="featured-card__media" aria-hidden="true"><?php echo lab_notes_render_post_thumb( $post_id, 'large' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></div>
+			<div class="featured-card__body">
+				<span class="featured-card__meta">
+					<?php
+					echo esc_html( lab_notes_get_category_names( $post_id ) . ' · ' . get_the_date( 'M j, Y', $post_id ) . ' · ' );
+					/* translators: %d: estimated reading time in minutes. */
+					printf( esc_html__( '%d min read', 'lab-notes' ), (int) lab_notes_reading_minutes( $post_id ) );
+					?>
+				</span>
+				<h3 class="featured-card__title"><a href="<?php echo esc_url( get_permalink( $post_id ) ); ?>"><?php echo esc_html( get_the_title( $post_id ) ); ?></a></h3>
+				<?php if ( $excerpt ) : ?>
+					<p class="featured-card__excerpt"><?php echo esc_html( $excerpt ); ?></p>
+				<?php endif; ?>
+				<span class="featured-card__cta"><?php esc_html_e( 'Read post', 'lab-notes' ); ?> <?php echo lab_notes_icon( 'arrow' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
+			</div>
+		</article>
+	</section>
+	<?php
+
+	return ob_get_clean();
+}
+
+/**
  * Renders the home and search view: the hero on the first page, then the post list.
  */
 function lab_notes_render_index_content_block() {
-	$show_hero = ! is_paged() && ! is_search();
+	$show_hero   = ! is_paged() && ! is_search();
+	$featured_id = $show_hero ? lab_notes_get_featured_post_id() : 0;
 
 	if ( is_search() ) {
 		/* translators: %s: search query. */
@@ -709,9 +773,13 @@ function lab_notes_render_index_content_block() {
 		</section>
 	<?php endif; ?>
 
+	<?php if ( $featured_id ) : ?>
+		<?php echo lab_notes_render_featured_post( $featured_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+	<?php endif; ?>
+
 	<section class="post-section" aria-labelledby="post-section-title">
 		<h2 class="section-heading" id="post-section-title"><?php echo esc_html( $heading ); ?></h2>
-		<?php echo lab_notes_render_post_list( ! $show_hero ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+		<?php echo lab_notes_render_post_list( ! $show_hero, $featured_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 		<?php if ( $show_hero ) : ?>
 			<a class="see-all" href="<?php echo esc_url( lab_notes_archive_url() ); ?>"><?php esc_html_e( 'See all posts', 'lab-notes' ); ?> <?php echo lab_notes_icon( 'arrow' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></a>
 		<?php endif; ?>
