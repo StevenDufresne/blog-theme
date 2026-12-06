@@ -41,7 +41,7 @@ add_action( 'after_setup_theme', 'lab_notes_setup' );
 function lab_notes_scripts() {
 	wp_enqueue_style(
 		'lab-notes-fonts',
-		'https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&family=Noto+Sans+Mono:wght@400;500;600&display=swap',
+		'https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600&family=Noto+Sans+Mono:wght@400;500;600&display=swap',
 		array(),
 		null
 	);
@@ -52,11 +52,10 @@ function lab_notes_scripts() {
 		array( 'lab-notes-fonts' ),
 		wp_get_theme()->get( 'Version' )
 	);
-	wp_add_inline_style( 'lab-notes-style', lab_notes_get_selected_style_css() );
 
 	wp_enqueue_script(
-		'lab-notes-style-menu',
-		get_theme_file_uri( 'assets/js/style-menu.js' ),
+		'lab-notes-profile-menu',
+		get_theme_file_uri( 'assets/js/profile-menu.js' ),
 		array(),
 		wp_get_theme()->get( 'Version' ),
 		array(
@@ -64,6 +63,7 @@ function lab_notes_scripts() {
 			'strategy'  => 'defer',
 		)
 	);
+
 }
 add_action( 'wp_enqueue_scripts', 'lab_notes_scripts' );
 
@@ -77,189 +77,6 @@ function lab_notes_block_editor_assets() {
 	);
 }
 add_action( 'enqueue_block_editor_assets', 'lab_notes_block_editor_assets' );
-
-function lab_notes_get_style_cookie_name() {
-	return 'lab_notes_style';
-}
-
-function lab_notes_normalize_style_palette( $palette ) {
-	$colors = array();
-
-	foreach ( (array) $palette as $color ) {
-		if ( empty( $color['slug'] ) || empty( $color['color'] ) ) {
-			continue;
-		}
-
-		$colors[ sanitize_key( $color['slug'] ) ] = sanitize_hex_color( $color['color'] );
-	}
-
-	return array_filter( $colors );
-}
-
-function lab_notes_read_theme_json_file( $file ) {
-	if ( ! is_readable( $file ) ) {
-		return array();
-	}
-
-	$data = json_decode( file_get_contents( $file ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-
-	return is_array( $data ) ? $data : array();
-}
-
-function lab_notes_get_style_variations() {
-	static $variations = null;
-
-	if ( null !== $variations ) {
-		return $variations;
-	}
-
-	$theme_json      = lab_notes_read_theme_json_file( get_theme_file_path( 'theme.json' ) );
-	$default_palette = $theme_json['settings']['color']['palette'] ?? array();
-	$variations      = array(
-		'default' => array(
-			'slug'   => 'default',
-			'title'  => __( 'Default', 'lab-notes' ),
-			'colors' => lab_notes_normalize_style_palette( $default_palette ),
-		),
-	);
-
-	foreach ( glob( get_theme_file_path( 'styles/*.json' ) ) ?: array() as $file ) {
-		$style_data = lab_notes_read_theme_json_file( $file );
-		$slug       = sanitize_key( basename( $file, '.json' ) );
-		$title      = $style_data['title'] ?? ucwords( str_replace( '-', ' ', $slug ) );
-		$palette    = $style_data['settings']['color']['palette'] ?? array();
-
-		$variations[ $slug ] = array(
-			'slug'   => $slug,
-			'title'  => $title,
-			'colors' => lab_notes_normalize_style_palette( $palette ),
-		);
-	}
-
-	uasort(
-		$variations,
-		static function ( $first, $second ) {
-			if ( 'default' === $first['slug'] ) {
-				return -1;
-			}
-
-			if ( 'default' === $second['slug'] ) {
-				return 1;
-			}
-
-			return strcasecmp( $first['title'], $second['title'] );
-		}
-	);
-
-	return $variations;
-}
-
-function lab_notes_get_selected_style_slug() {
-	$variations = lab_notes_get_style_variations();
-	$cookie     = lab_notes_get_style_cookie_name();
-	$slug       = '';
-
-	if ( isset( $_GET['lab_notes_style'] ) ) {
-		$requested = sanitize_key( wp_unslash( $_GET['lab_notes_style'] ) );
-
-		if ( 'default' === $requested || isset( $variations[ $requested ] ) ) {
-			return $requested;
-		}
-	}
-
-	if ( ! empty( $_SERVER['HTTP_COOKIE'] ) ) {
-		foreach ( explode( ';', wp_unslash( $_SERVER['HTTP_COOKIE'] ) ) as $cookie_pair ) {
-			$parts = explode( '=', trim( $cookie_pair ), 2 );
-
-			if ( 2 === count( $parts ) && $cookie === $parts[0] ) {
-				$slug = sanitize_key( rawurldecode( $parts[1] ) );
-				break;
-			}
-		}
-	}
-
-	if ( ! $slug && ! empty( $_COOKIE[ $cookie ] ) ) {
-		$slug = sanitize_key( wp_unslash( $_COOKIE[ $cookie ] ) );
-	}
-
-	return isset( $variations[ $slug ] ) ? $slug : 'default';
-}
-
-function lab_notes_handle_style_variation_request() {
-	if ( ! isset( $_GET['lab_notes_style'] ) ) {
-		return;
-	}
-
-	$requested  = sanitize_key( wp_unslash( $_GET['lab_notes_style'] ) );
-	$variations = lab_notes_get_style_variations();
-	$cookie     = lab_notes_get_style_cookie_name();
-	$path       = defined( 'COOKIEPATH' ) && COOKIEPATH ? COOKIEPATH : '/';
-	$domain     = defined( 'COOKIE_DOMAIN' ) ? COOKIE_DOMAIN : '';
-
-	if ( 'default' === $requested ) {
-		setcookie( $cookie, '', time() - YEAR_IN_SECONDS, $path, $domain, is_ssl(), true );
-		unset( $_COOKIE[ $cookie ] );
-	} elseif ( isset( $variations[ $requested ] ) ) {
-		setcookie( $cookie, $requested, time() + YEAR_IN_SECONDS, $path, $domain, is_ssl(), true );
-		$_COOKIE[ $cookie ] = $requested;
-	}
-}
-add_action( 'init', 'lab_notes_handle_style_variation_request' );
-
-function lab_notes_is_light_color( $hex_color ) {
-	$hex = ltrim( (string) $hex_color, '#' );
-
-	if ( 6 !== strlen( $hex ) ) {
-		return false;
-	}
-
-	$red   = hexdec( substr( $hex, 0, 2 ) );
-	$green = hexdec( substr( $hex, 2, 2 ) );
-	$blue  = hexdec( substr( $hex, 4, 2 ) );
-
-	return ( ( $red * 299 ) + ( $green * 587 ) + ( $blue * 114 ) ) > 186000;
-}
-
-function lab_notes_get_selected_style_css() {
-	$selected   = lab_notes_get_selected_style_slug();
-	$variations = lab_notes_get_style_variations();
-
-	if ( 'default' === $selected || empty( $variations[ $selected ]['colors'] ) ) {
-		return '';
-	}
-
-	$colors       = $variations[ $selected ]['colors'];
-	$declarations = array();
-
-	foreach ( $colors as $slug => $color ) {
-		$declarations[] = sprintf( '--wp--preset--color--%s: %s;', sanitize_key( $slug ), $color );
-	}
-
-	$color_scheme = lab_notes_is_light_color( $colors['background'] ?? '' ) ? 'light' : 'dark';
-
-	return sprintf(
-		":root { color-scheme: %s; %s }\nbody { background: var(--wp--preset--color--background); color: var(--wp--preset--color--text); }",
-		$color_scheme,
-		implode( ' ', $declarations )
-	);
-}
-
-/**
- * Adds the selected style variation as a body class so styles can carry their own background texture.
- */
-function lab_notes_style_body_class( $classes ) {
-	$classes[] = 'style-' . lab_notes_get_selected_style_slug();
-
-	return $classes;
-}
-add_filter( 'body_class', 'lab_notes_style_body_class' );
-
-function lab_notes_get_style_switch_url( $style_slug ) {
-	$request_uri = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '/';
-	$current_url = home_url( $request_uri );
-
-	return add_query_arg( 'lab_notes_style', $style_slug, remove_query_arg( 'lab_notes_style', $current_url ) );
-}
 
 function lab_notes_daily_profile_image() {
 	$image_dir   = get_theme_file_path( 'assets/profile-pic' );
@@ -371,7 +188,6 @@ function lab_notes_icon( $name ) {
 	$paths = array(
 		'search' => '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
 		'arrow'  => '<path d="M7 17 17 7M8 7h9v9"/>',
-		'gear'   => '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
 	);
 
 	if ( empty( $paths[ $name ] ) ) {
@@ -468,104 +284,7 @@ function lab_notes_render_post_list( $paginate = true, $exclude_id = 0 ) {
 }
 
 /**
- * Renders one linked image in the hero collage; duplicates are hidden from assistive tech and keyboard focus.
- */
-function lab_notes_render_hero_art_item( $item, $is_duplicate ) {
-	return sprintf(
-		'<a class="hero-art__item" href="%1$s" %2$s>%3$s</a>',
-		esc_url( $item['url'] ),
-		$is_duplicate ? 'aria-hidden="true" tabindex="-1"' : 'aria-label="' . esc_attr( $item['title'] ) . '"',
-		$item['image']
-	);
-}
-
-/**
- * Renders two scrolling columns of recent featured images, or the profile portrait when there are none.
- */
-function lab_notes_render_hero_art() {
-	$query = new WP_Query(
-		array(
-			'posts_per_page'      => 5,
-			'ignore_sticky_posts' => true,
-			'no_found_rows'       => true,
-			'meta_key'            => '_thumbnail_id', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
-		)
-	);
-
-	ob_start();
-
-	if ( $query->have_posts() ) {
-		$items = array();
-
-		while ( $query->have_posts() ) {
-			$query->the_post();
-			$items[] = array(
-				'url'   => get_permalink(),
-				'title' => get_the_title(),
-				'image' => get_the_post_thumbnail( get_the_ID(), 'medium_large', array( 'alt' => '' ) ),
-			);
-		}
-		wp_reset_postdata();
-
-		echo '<div class="hero-art">';
-
-		foreach ( array( 0, 1 ) as $column ) {
-			$column_items = array_values(
-				array_filter(
-					$items,
-					static function ( $index ) use ( $column ) {
-						return $index % 2 === $column;
-					},
-					ARRAY_FILTER_USE_KEY
-				)
-			);
-
-			if ( ! $column_items ) {
-				continue;
-			}
-
-			$loop = $column_items;
-			while ( count( $loop ) < 4 ) {
-				$loop = array_merge( $loop, $column_items );
-			}
-
-			echo '<div class="hero-art__column"><div class="hero-art__track">';
-			foreach ( array_merge( $loop, $loop ) as $index => $item ) {
-				echo lab_notes_render_hero_art_item( $item, $index >= count( $column_items ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-			}
-			echo '</div></div>';
-		}
-		echo '</div>';
-	} else {
-		$profile_image = lab_notes_daily_profile_image();
-
-		if ( $profile_image ) {
-			printf(
-				'<div class="hero-art hero-art--portrait"><img src="%s" alt=""></div>',
-				esc_url( $profile_image )
-			);
-		}
-	}
-
-	return ob_get_clean();
-}
-
-/**
- * Returns the CSS custom properties that color a style variation's swatch.
- */
-function lab_notes_get_style_swatch_properties( $style ) {
-	$colors = $style['colors'];
-
-	return sprintf(
-		'--style-bg: %s; --style-text: %s; --style-accent: %s;',
-		$colors['background'] ?? '#131217',
-		$colors['text'] ?? '#f3f2f7',
-		$colors['accent'] ?? '#c25cf5'
-	);
-}
-
-/**
- * Renders the site header with profile, category navigation and style switcher.
+ * Renders the site header: a centered profile button that opens the site menu.
  */
 function lab_notes_render_header_block() {
 	$profile_image = lab_notes_daily_profile_image();
@@ -580,47 +299,22 @@ function lab_notes_render_header_block() {
 	ob_start();
 	?>
 	<header class="site-header">
-		<a class="brand" href="<?php echo esc_url( home_url( '/' ) ); ?>">
-			<span class="brand__portrait" aria-hidden="true">
-				<?php if ( $profile_image ) : ?>
-					<img src="<?php echo esc_url( $profile_image ); ?>" alt="">
-				<?php endif; ?>
-			</span>
-			<span class="brand__name"><?php echo esc_html( get_theme_mod( 'lab_notes_profile_name', 'Steve D' ) ); ?></span>
-		</a>
-
-		<?php if ( $categories ) : ?>
-			<nav class="site-nav" aria-label="<?php esc_attr_e( 'Categories', 'lab-notes' ); ?>">
+		<div class="profile-menu">
+			<button class="profile-menu__toggle" type="button" aria-expanded="false" aria-controls="profile-menu-panel">
+				<span class="profile-menu__avatar" aria-hidden="true">
+					<?php if ( $profile_image ) : ?>
+						<img src="<?php echo esc_url( $profile_image ); ?>" alt="">
+					<?php endif; ?>
+				</span>
+				<span class="screen-reader-text"><?php echo esc_html( get_theme_mod( 'lab_notes_profile_name', 'Steve D' ) ); ?></span>
+			</button>
+			<nav class="profile-menu__panel" id="profile-menu-panel" aria-label="<?php esc_attr_e( 'Site', 'lab-notes' ); ?>">
+				<a href="<?php echo esc_url( home_url( '/' ) ); ?>" <?php echo is_front_page() && ! is_paged() ? 'aria-current="page"' : ''; ?>><?php esc_html_e( 'Home', 'lab-notes' ); ?></a>
 				<?php foreach ( $categories as $category ) : ?>
 					<a href="<?php echo esc_url( get_category_link( $category ) ); ?>" <?php echo is_category( $category->term_id ) ? 'aria-current="page"' : ''; ?>><?php echo esc_html( $category->name ); ?></a>
 				<?php endforeach; ?>
 			</nav>
-		<?php endif; ?>
-
-		<?php
-		$styles         = lab_notes_get_style_variations();
-		$selected_style = lab_notes_get_selected_style_slug();
-		?>
-		<details class="style-menu">
-			<summary class="style-menu__toggle" aria-label="<?php esc_attr_e( 'Settings', 'lab-notes' ); ?>">
-				<?php echo lab_notes_icon( 'gear' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-			</summary>
-			<div class="style-menu__panel">
-				<h2 class="style-menu__label" id="style-menu-label"><?php esc_html_e( 'Style', 'lab-notes' ); ?></h2>
-				<nav class="style-list" aria-labelledby="style-menu-label">
-					<?php foreach ( $styles as $style ) : ?>
-						<a
-							class="style-link"
-							href="<?php echo esc_url( lab_notes_get_style_switch_url( $style['slug'] ) ); ?>"
-							<?php echo $style['slug'] === $selected_style ? 'aria-current="true"' : ''; ?>
-						>
-							<span class="style-swatch" style="<?php echo esc_attr( lab_notes_get_style_swatch_properties( $style ) ); ?>" aria-hidden="true"></span>
-							<span class="style-name"><?php echo esc_html( $style['title'] ); ?></span>
-						</a>
-					<?php endforeach; ?>
-				</nav>
-			</div>
-		</details>
+		</div>
 	</header>
 	<?php
 
@@ -752,15 +446,14 @@ function lab_notes_render_index_content_block() {
 	?>
 	<?php if ( $show_hero ) : ?>
 		<section class="hero">
-			<div class="hero__copy">
-				<h1 class="hero__title"><?php esc_html_e( 'Notes on making the web better.', 'lab-notes' ); ?></h1>
-				<form role="search" method="get" class="search-field" action="<?php echo esc_url( home_url( '/' ) ); ?>">
-					<label class="screen-reader-text" for="hero-search"><?php esc_html_e( 'Search posts', 'lab-notes' ); ?></label>
-					<?php echo lab_notes_icon( 'search' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-					<input id="hero-search" type="search" name="s" placeholder="<?php esc_attr_e( 'Search posts', 'lab-notes' ); ?>" value="<?php echo esc_attr( get_search_query() ); ?>">
-				</form>
-			</div>
-			<?php echo lab_notes_render_hero_art(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+			<p class="hero__tagline"><?php esc_html_e( 'Notes on making the web better.', 'lab-notes' ); ?></p>
+			<h1 class="hero__title"><?php esc_html_e( 'Abstracting', 'lab-notes' ); ?></h1>
+			<img class="hero__mountain" src="<?php echo esc_url( get_theme_file_uri( 'assets/hero-mountain.png' ) ); ?>" alt="" width="2048" height="768" fetchpriority="high">
+			<form role="search" method="get" class="search-field" action="<?php echo esc_url( home_url( '/' ) ); ?>">
+				<label class="screen-reader-text" for="hero-search"><?php esc_html_e( 'Search posts', 'lab-notes' ); ?></label>
+				<?php echo lab_notes_icon( 'search' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+				<input id="hero-search" type="search" name="s" placeholder="<?php esc_attr_e( 'Search posts', 'lab-notes' ); ?>" value="<?php echo esc_attr( get_search_query() ); ?>">
+			</form>
 		</section>
 	<?php endif; ?>
 
