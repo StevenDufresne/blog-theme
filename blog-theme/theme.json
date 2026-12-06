@@ -7,32 +7,32 @@
       "palette": [
         {
           "slug": "background",
-          "color": "#131217",
+          "color": "#f3f7fc",
           "name": "Background"
         },
         {
           "slug": "text",
-          "color": "#f3f2f7",
+          "color": "#0f1724",
           "name": "Text"
         },
         {
           "slug": "muted",
-          "color": "#8e8b9b",
+          "color": "#6f7f96",
           "name": "Muted"
         },
         {
           "slug": "body",
-          "color": "#c4c1cd",
+          "color": "#3b4a5f",
           "name": "Body"
         },
         {
           "slug": "panel",
-          "color": "#1f1d25",
+          "color": "#ffffff",
           "name": "Panel"
         },
         {
           "slug": "accent",
-          "color": "#c25cf5",
+          "color": "#3d6cb3",
           "name": "Accent"
         }
       ]
@@ -66,8 +66,8 @@
   },
   "styles": {
     "color": {
-      "background": "#131217",
-      "text": "#f3f2f7"
+      "background": "#f3f7fc",
+      "text": "#0f1724"
     },
     "typography": {
       "fontFamily": "var(--wp--preset--font-family--poppins)"
