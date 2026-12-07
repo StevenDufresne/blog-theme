@@ -123,8 +123,8 @@ img {
 .profile-menu__avatar {
   position: relative;
   display: block;
-  width: 46px;
-  height: 46px;
+  width: 60px;
+  height: 60px;
   border-radius: 50%;
 }
 
@@ -140,12 +140,29 @@ img {
 }
 
 .profile-menu__avatar img {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
   border: 2px solid #fff;
   border-radius: 50%;
   object-fit: cover;
+  object-position: center 25%;
+  opacity: 0;
+  transform: translateX(0);
+  transition: opacity 1s ease, transform 0.35s ease;
+}
+
+.profile-menu__avatar img.is-current {
+  z-index: 1;
+  opacity: 1;
+}
+
+.profile-menu.is-open .profile-menu__avatar img {
+  opacity: 1;
+  transform: translateX(calc(var(--slot, 0) * min(72px, (100vw - 48px) / var(--count, 1))));
+  transition: opacity 0.2s ease, transform 0.35s ease;
 }
 
 @keyframes avatar-aura {
@@ -831,7 +848,9 @@ img {
 @media (prefers-reduced-motion: reduce) {
   .featured-card,
   .featured-card__media img,
-  .profile-menu__panel {
+  .profile-menu__panel,
+  .profile-menu__avatar img,
+  .profile-menu.is-open .profile-menu__avatar img {
     transition: none;
   }
 

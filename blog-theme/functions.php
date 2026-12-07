@@ -64,6 +64,16 @@ function lab_notes_scripts() {
 		)
 	);
 
+	wp_enqueue_script(
+		'lab-notes-profile-rotation',
+		get_theme_file_uri( 'assets/js/profile-rotation.js' ),
+		array(),
+		wp_get_theme()->get( 'Version' ),
+		array(
+			'in_footer' => true,
+			'strategy'  => 'defer',
+		)
+	);
 }
 add_action( 'wp_enqueue_scripts', 'lab_notes_scripts' );
 
@@ -78,12 +88,15 @@ function lab_notes_block_editor_assets() {
 }
 add_action( 'enqueue_block_editor_assets', 'lab_notes_block_editor_assets' );
 
-function lab_notes_daily_profile_image() {
+/**
+ * Returns the URLs of every profile image, ordered so today's image comes first.
+ */
+function lab_notes_profile_images() {
 	$image_dir   = get_theme_file_path( 'assets/profile-pic' );
 	$image_paths = array();
 
 	if ( ! is_dir( $image_dir ) ) {
-		return '';
+		return array();
 	}
 
 	foreach ( new DirectoryIterator( $image_dir ) as $file ) {
@@ -99,16 +112,20 @@ function lab_notes_daily_profile_image() {
 	}
 
 	if ( empty( $image_paths ) ) {
-		return '';
+		return array();
 	}
 
 	sort( $image_paths, SORT_NATURAL | SORT_FLAG_CASE );
 
-	$today = (int) current_time( 'Ymd' );
-	$index = $today % count( $image_paths );
-	$file  = basename( $image_paths[ $index ] );
+	$index       = (int) current_time( 'Ymd' ) % count( $image_paths );
+	$image_paths = array_merge( array_slice( $image_paths, $index ), array_slice( $image_paths, 0, $index ) );
 
-	return get_theme_file_uri( 'assets/profile-pic/' . $file );
+	return array_map(
+		function ( $path ) {
+			return get_theme_file_uri( 'assets/profile-pic/' . basename( $path ) );
+		},
+		$image_paths
+	);
 }
 
 function lab_notes_get_entry_type( $post_id ) {
@@ -287,8 +304,8 @@ function lab_notes_render_post_list( $paginate = true, $exclude_id = 0 ) {
  * Renders the site header: a centered profile button that opens the site menu.
  */
 function lab_notes_render_header_block() {
-	$profile_image = lab_notes_daily_profile_image();
-	$categories    = get_categories(
+	$profile_images = lab_notes_profile_images();
+	$categories     = get_categories(
 		array(
 			'hide_empty' => true,
 			'orderby'    => 'name',
@@ -301,9 +318,9 @@ function lab_notes_render_header_block() {
 	<header class="site-header">
 		<div class="profile-menu">
 			<button class="profile-menu__toggle" type="button" aria-expanded="false" aria-controls="profile-menu-panel">
-				<span class="profile-menu__avatar" aria-hidden="true">
-					<?php if ( $profile_image ) : ?>
-						<img src="<?php echo esc_url( $profile_image ); ?>" alt="">
+				<span class="profile-menu__avatar" aria-hidden="true" data-images="<?php echo esc_attr( wp_json_encode( $profile_images ) ); ?>">
+					<?php if ( $profile_images ) : ?>
+						<img class="is-current" src="<?php echo esc_url( $profile_images[0] ); ?>" alt="">
 					<?php endif; ?>
 				</span>
 				<span class="screen-reader-text"><?php echo esc_html( get_theme_mod( 'lab_notes_profile_name', 'Steve D' ) ); ?></span>
